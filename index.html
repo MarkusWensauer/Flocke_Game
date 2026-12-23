@@ -167,6 +167,31 @@ kbd{font-family:"Pixelify Sans";background:#0b0e22;border:1px solid #4a3d70;bord
  .musicBtn{top:max(52px,calc(env(safe-area-inset-top) + 50px));width:40px;height:40px;font-size:18px}
  .menuBtn{width:40px;height:40px}
 }
+
+.pauseBtn{position:absolute;top:36px;right:62px;z-index:10;width:44px;height:44px;border-radius:50%;border:2px solid #ffffff38;background:#1f2547b8;display:grid;place-items:center;padding:0;cursor:pointer}
+.pauseBtn i{display:block;width:16px;height:16px;background:linear-gradient(90deg,var(--warm) 0 5px,transparent 5px 11px,var(--warm) 11px 16px)}
+.pauseBtn.on i{width:0;height:0;background:none;border-left:14px solid var(--warm);border-top:9px solid transparent;border-bottom:9px solid transparent;margin-left:4px}
+.pauseBtn,.musicBtn,.menuBtn,.close{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.ending .pauseBtn{display:none!important}
+#pauseOv{z-index:9}
+#pauseOv .col{display:grid;gap:10px;justify-items:center;margin-top:8px}
+#pauseOv .col button{min-width:220px}
+@media (pointer:coarse){
+ .menuBtn{top:max(10px,env(safe-area-inset-top))}
+ .pauseBtn{position:fixed;top:max(10px,env(safe-area-inset-top));right:calc(max(10px,env(safe-area-inset-right)) + 54px);z-index:10}
+ .musicBtn{top:max(62px,calc(env(safe-area-inset-top) + 56px))}
+ .hud{right:calc(max(12px,env(safe-area-inset-right)) + 112px)}
+}
+@media (pointer:coarse) and (max-height:520px){
+ .pauseBtn{width:40px;height:40px;right:calc(max(10px,env(safe-area-inset-right)) + 50px)}
+ .musicBtn{top:max(56px,calc(env(safe-area-inset-top) + 50px))}
+ #pauseOv .col{gap:6px;margin-top:4px;grid-template-columns:1fr 1fr;max-width:460px;margin-left:auto;margin-right:auto}
+ #pauseOv .col button{min-width:0;width:100%}
+ #pauseOv #pResume{grid-column:1/-1}
+ #pauseOv #pReset{grid-column:1/-1;justify-self:center;width:auto;min-height:36px;padding:4px 12px}
+ #pauseOv h2{margin:0}
+ #pauseOv p{margin:0 0 4px}
+}
 </style>
 <header>
   <h1 id="title">The Secret Life of Flocke</h1>
@@ -179,7 +204,9 @@ kbd{font-family:"Pixelify Sans";background:#0b0e22;border:1px solid #4a3d70;bord
       <div class="hud"><span id="hTreat">🐟 0/8</span><span id="hDrop">Umgeworfen: 0</span><span class="room" id="hRoom">Schlafzimmer</span></div>
       <div class="toast" id="toast"></div>
       <button class="musicBtn" id="musicBtn" aria-label="Musik an oder aus">♪</button>
+      <button class="pauseBtn" id="pauseBtn" aria-label="Pause"><i></i></button>
       <div class="end" id="end"><div id="endIn"></div></div>
+      <div class="overlay" id="pauseOv" style="display:none"><div><h2 id="pTitle">Pause</h2><p id="pSub"></p><div class="col"><button class="big" id="pResume">Weiterspielen</button><button class="big2" id="pRestart">Level neu starten</button><button class="big2" id="pQuit">Zum Startbildschirm</button><button class="reset" id="pReset">Alles von vorne</button></div></div></div>
       <div class="overlay" id="intro">
         <div>
           <h2>Ein ganz normaler Abend</h2>
@@ -872,7 +899,7 @@ function drawFx(){
     const tx=`${CONFIG.catName.toUpperCase()}?! Was machst du da?!`;g.font='bold 11px "Pixelify Sans"';const w=g.measureText(tx).width+12,sx=31-camX,vis=sx>6&&sx<W-6;
     const bx=vis?Math.min(W-w-4,Math.max(4,sx-14)):6,by=vis?104:62;g.globalAlpha=Math.min(1,shoutT*3);
     R(bx-1,by-1,w+2,20,'#2b1f45');R(bx,by,w,18,'#fff');g.fillStyle='#2b1f45';g.fillText(tx,bx+6,by+13);
-    if(vis){R(sx-1,by+18,4,4,'#2b1f45');R(sx,by+18,2,3,'#fff')}else{g.font='10px "Pixelify Sans"';g.fillStyle='#fff';g.fillText(`« ${CONFIG.ownerName} aus dem Schlafzimmer`,bx,by-5)}
+    if(vis){R(sx-1,by+18,4,4,'#2b1f45');R(sx,by+18,2,3,'#fff')}else{g.font='10px "Pixelify Sans"';g.fillStyle='#fff';g.fillText(`« ${CONFIG.ownerName}`,bx,by-5)}
     g.globalAlpha=1;
   }
 }
@@ -919,6 +946,7 @@ const SPARKS=[[165,120],[238,82],[315,105],[485,100],[575,92],[708,90],[775,85],
 const SQX=650,SQY=140;
 let sqTalk=0,lastSafe={x:40,y:150},snow2=[];
 async function startLevel2(card){
+  clearPause();
   running=false;Object.keys(K).forEach(k=>K[k]=false);purr(false);bubble=null;
   if(card){endEl.className='end on';endIn.className='';endIn.innerHTML='<div class="ln on" style="max-width:none"><b>Level 2</b><br>Über den Dächern<br><span style="font-family:Nunito,sans-serif;font-size:.6em;color:var(--mute)">Ziel: Folge Hörnchen über die Dächer bis zum Wald.</span></div>';await wait(3800)}
   LV=2;P=P2;WORLD=2400;S.lv=2;save();
@@ -996,6 +1024,7 @@ const PLUSH=[
 const GIFT={crystal:{x:905,y:72,n:'Kristall'},star:{x:380,y:200,n:'Stern'},flower:{x:1352,y:200,n:'Blume'}};
 let mausiX=230,talking=false,hornX=110,npc=null,kuekenT=0,introDone=false,snow3=[],gateHint=0;
 async function startLevel3(card){
+  clearPause();
   running=false;Object.keys(K).forEach(k=>K[k]=false);purr(false);bubble=null;
   if(card){endEl.className='end on';endIn.className='';endIn.innerHTML='<div class="ln on" style="max-width:none"><b>Level 3</b><br>Der verzauberte Wald<br><span style="font-family:Nunito,sans-serif;font-size:.6em;color:var(--mute)">Ziel: Finde Kristall, Stern und Blume und bring sie zum Waldtor.</span></div>';await wait(3800)}
   LV=3;P=P3;WORLD=2200;S.lv=3;S.gifts=S.gifts||[];S.plush=S.plush||[];save();
@@ -1126,6 +1155,7 @@ const DREAM_TALK=[{x:120,y:170,t:'Pieps! Willkommen in deinem Traum, Flocke.'},{
  {x:835,y:176,t:'Brumm! Ich bin weicher als jedes Trampolin.'},{x:1150,y:120,t:'Törööö! Willkommen auf meinem Rücken.'},{x:1860,y:150,t:`Psst … ${CONFIG.ownerName} wartet schon auf dich.`}];
 let hearts=[],dreamSafe={x:40,y:170},dreamDone=false,petals=[];
 async function startDream(card){
+  clearPause();
   running=false;Object.keys(K).forEach(k=>K[k]=false);purr(false);bubble=null;side.classList.remove('open');document.getElementById('intro').style.display='none';document.body.classList.remove('panel');
   if(card){endEl.className='end on';endIn.className='';endIn.innerHTML='<div class="ln on" style="max-width:none"><b>Geheimes Level</b><br>Flockes Traum<br><span style="font-family:Nunito,sans-serif;font-size:.6em;color:var(--mute)">Ziel: Sammle Herzen und finde im Traum den Weg zu '+esc(CONFIG.ownerName)+'.</span></div>';await wait(3800)}
   LV=4;P=P4;WORLD=2000;hearts=HEARTS.map(([x,y])=>({x,y,got:false}));dreamDone=false;npc=null;
@@ -1210,7 +1240,7 @@ function mUi(){mBtn.classList.toggle('off',!musicOn);mBtn.setAttribute('aria-pre
 function musicPlay(){if(!musicOn)return;music.volume=MVOL;const r=music.play();if(r&&r.catch)r.catch(()=>{})}
 let fadeId=null;
 function fadeMusic(to,ms,then){clearInterval(fadeId);const from=music.volume,st=performance.now();fadeId=setInterval(()=>{const k=Math.min(1,(performance.now()-st)/ms);music.volume=Math.max(0,Math.min(1,from+(to-from)*k));if(k>=1){clearInterval(fadeId);if(then)then()}},50)}
-mBtn.addEventListener('click',()=>{musicOn=!musicOn;try{localStorage.setItem('flocke-music',musicOn?'on':'off')}catch(e){}mUi();if(musicOn&&running)musicPlay();else music.pause()});
+onTap(mBtn,()=>{musicOn=!musicOn;try{localStorage.setItem('flocke-music',musicOn?'on':'off')}catch(e){}mUi();if(musicOn&&running)musicPlay();else music.pause()});
 mUi();
 
 // ===== Finale =====
@@ -1228,6 +1258,7 @@ function musicBox(on){
 async function show(html,ms,cls=''){endIn.className=cls;endIn.innerHTML=html;const l=[...endIn.querySelectorAll('.ln')];await wait(80);l.forEach(x=>x.classList.add('on'));if(ms)await wait(ms)}
 async function lines(arr,each){endIn.className='low';endIn.innerHTML='';for(const tx of arr){const d=document.createElement('div');d.className='ln';d.innerHTML=tx;endIn.innerHTML='';endIn.appendChild(d);await wait(60);d.classList.add('on');await wait(each);d.classList.remove('on');await wait(900)}}
 async function startEnding(){
+  clearPause();
   ending=true;running=false;document.body.classList.add('ending');fadeMusic(0,2500,()=>music.pause());purr(false);Object.keys(K).forEach(k=>K[k]=false);bubble=null;
   endEl.className='end on';await show(`<div class="ln">${LV===3?'Mit Kristall, Stern, Blume und einem Brief läuft Flocke nach Hause …':LV===2?'Hörnchen springt zwischen die Bäume …':'Flocke folgt Hörnchen hinaus in die Nacht …'}</div>`,3600);S.lv=1;save();
   LV=1;P=P1;WORLD=1500;room=0;hud();document.getElementById('hRoom').textContent=ROOMS[0];
@@ -1247,11 +1278,62 @@ async function startEnding(){
   document.getElementById('again').addEventListener('click',()=>{musicBox(false);endEl.className='end';ending=false;document.body.classList.remove('ending');cat.state='stand';running=true;checkOutfits();renderWardrobe()});
 }
 const side=document.getElementById('side');
-document.getElementById('menuBtn').addEventListener('click',()=>side.classList.add('open'));
-document.getElementById('closeSide').addEventListener('click',()=>side.classList.remove('open'));
+// ===== Pause & Menü =====
+function onTap(el,fn){let lastTouch=0;el.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault();lastTouch=Date.now();fn(e)},{passive:false});el.addEventListener('click',e=>{if(Date.now()-lastTouch<700)return;fn(e)})}
+const pauseOv=document.getElementById('pauseOv'),pBtn=document.getElementById('pauseBtn');
+let paused=null;
+const LVNAME={1:'Level 1 · Katrins Wohnung',2:'Level 2 · Über den Dächern',3:'Level 3 · Der verzauberte Wald',4:'Geheimes Level · Flockes Traum',5:'Minispiel'};
+function clearPause(){paused=null;pauseOv.style.display='none';pBtn.classList.remove('on')}
+function renderPauseOv(){
+  const ch=!!challenge,r=document.getElementById('pRestart');
+  document.getElementById('pSub').textContent=ch?`${challenge.name} · ${MODES[challenge.mode].n} · noch ${Math.max(0,Math.ceil(challenge.time))} s`:(LVNAME[LV]||'');
+  r.dataset.label=ch?'Runde neu starten':'Level neu starten';r.textContent=r.dataset.label;
+  document.getElementById('pQuit').textContent=ch?'Runde abbrechen':'Zum Startbildschirm';
+  const x=document.getElementById('pReset');x.dataset.label='Alles von vorne';x.textContent=x.dataset.label;x.style.display=ch?'none':'';
+}
+function pauseGame(ov){
+  if(paused||!running||ending)return false;
+  paused={ov:!!ov};running=false;Object.keys(K).forEach(k=>K[k]=false);document.querySelectorAll('.pad button.on').forEach(b=>b.classList.remove('on'));
+  purr(false);try{music.pause()}catch(e){}pBtn.classList.add('on');
+  if(ov){renderPauseOv();pauseOv.style.display='';document.body.classList.add('panel')}
+  return true;
+}
+function resumeGame(){
+  if(!paused)return;clearPause();
+  if(!side.classList.contains('open')&&!chalEl.classList.contains('on')&&document.getElementById('intro').style.display==='none')document.body.classList.remove('panel');
+  running=true;musicPlay();
+}
+function restartLevel(){
+  clearPause();document.body.classList.remove('panel');Object.keys(K).forEach(k=>K[k]=false);bubble=null;npc=null;
+  if(challenge){startChallenge();return}
+  musicPlay();
+  if(LV===2){S.sparks=[];save();startLevel2(false);return}
+  if(LV===3){S.gifts=[];S.plush=[];save();startLevel3(false);return}
+  if(LV===4){startDream(false);return}
+  S.treats=[];S.spots=[];S.cables=[];S.dropped=0;save();
+  buildWorld();camX=0;room=0;lastKnock=-99;hintT=0;slowT=0;slowEnd();hud();document.getElementById('hRoom').textContent=ROOMS[0];
+  running=true;setTimeout(()=>say('Level 1 von vorne: Finde alle 8 Snackis 🐟'),300);
+}
+function quitGame(){
+  const ch=!!challenge;clearPause();
+  if(ch){backToStory();openChallenge();return}
+  running=false;Object.keys(K).forEach(k=>K[k]=false);purr(false);bubble=null;npc=null;try{music.pause()}catch(e){}
+  document.getElementById('intro').style.display='';document.body.classList.add('panel');
+}
+function confirmTap(el,fn){let armed=0;onTap(el,()=>{const label=el.dataset.label||el.textContent;if(Date.now()-armed<4000){armed=0;el.textContent=label;fn();return}armed=Date.now();el.textContent='Sicher? Nochmal tippen';setTimeout(()=>{if(armed&&Date.now()-armed>=4000){armed=0;el.textContent=label}},4100)})}
+onTap(pBtn,()=>{if(paused){side.classList.remove('open');resumeGame()}else pauseGame(true)});
+onTap(document.getElementById('pResume'),resumeGame);
+confirmTap(document.getElementById('pRestart'),restartLevel);
+onTap(document.getElementById('pQuit'),quitGame);
+confirmTap(document.getElementById('pReset'),()=>{clearPause();fullReset()});
+onTap(document.getElementById('menuBtn'),()=>{pauseGame(false);side.classList.add('open')});
+onTap(document.getElementById('closeSide'),()=>{side.classList.remove('open');if(paused&&!paused.ov)resumeGame()});
+addEventListener('keydown',e=>{if(e.code!=='Escape'&&e.code!=='KeyP')return;if(document.activeElement===nameIn)return;if(paused&&paused.ov){e.preventDefault();resumeGame()}else if(running&&!ending){e.preventDefault();pauseGame(true)}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseGame(true)});
 document.addEventListener('contextmenu',e=>{if(e.target.closest('.pad'))e.preventDefault()});
 document.getElementById('start').addEventListener('click',()=>{audio();loadMeow(ac);musicPlay();if(matchMedia('(pointer:coarse)').matches){try{const r=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(r&&r.then)r.then(()=>{try{screen.orientation.lock('landscape').catch(()=>{})}catch(e){}}).catch(()=>{})}catch(e){}}document.getElementById('intro').style.display='none';document.body.classList.remove('panel');if(S.lv===2){startLevel2(false);return}if(S.lv===3){startLevel3(false);return}running=true;setTimeout(()=>{say(`Psst… ${CONFIG.ownerName} schläft.`);say('Ziel: Finde alle 8 Snackis 🐟')},400)});
 function fullReset(){
+  clearPause();
   try{localStorage.removeItem('flocke-save2')}catch(e){}
   running=false;ending=false;musicBox(false);purr(false);music.pause();try{music.currentTime=0}catch(e){}
   Object.keys(K).forEach(k=>K[k]=false);document.body.classList.remove('ending');endEl.className='end';
@@ -1290,11 +1372,13 @@ function renderBoards(hi){renderBoard(document.getElementById('board'),document.
 }
 let lastName='';try{lastName=localStorage.getItem('flocke-lastname')||''}catch(e){}
 function openChallenge(){
+  clearPause();
   running=false;Object.keys(K).forEach(k=>K[k]=false);purr(false);side.classList.remove('open');
   document.getElementById('intro').style.display='none';document.body.classList.add('panel');
   formEl.classList.remove('hidden');resEl.classList.add('hidden');nameIn.value=lastName;setMode(boardMode);chalEl.classList.add('on');
 }
 async function startChallenge(){
+  clearPause();
   const name=(nameIn.value||'').replace(/\s+/g,' ').trim().slice(0,16)||'Gast';lastName=name;try{localStorage.setItem('flocke-lastname',name)}catch(e){}
   nameIn.blur();chalEl.classList.remove('on');document.getElementById('intro').style.display='none';document.body.classList.remove('panel');
   audio();loadMeow(ac);musicPlay();
@@ -1318,6 +1402,7 @@ function endChallenge(){
   formEl.classList.add('hidden');resEl.classList.remove('hidden');renderBoards(c.id);chalEl.classList.add('on');document.body.classList.add('panel');
 }
 function backToStory(){
+  clearPause();
   challenge=null;MG=null;chalEl.classList.remove('on');slowT=0;slowEnd();
   LV=1;P=P1;WORLD=1500;camX=0;room=0;lastKnock=-99;hintT=0;bubble=null;toastQ=[];toastT=0;toastEl.classList.remove('on');
   reset();document.getElementById('hRoom').textContent=ROOMS[0];document.getElementById('intro').style.display='';document.body.classList.add('panel');
