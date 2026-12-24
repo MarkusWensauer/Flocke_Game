@@ -557,13 +557,16 @@ function update(dt){
   if(glow>5&&!ending&&Math.abs(cat.x-1470)<18&&cat.y>150)startLevel2(true);
   // Vögel
   const calm=cat.ground&&(cat.state==='sit'||cat.state==='lie');let near=0;
-  birds.forEach(b=>{
+  birds.forEach((b,bi)=>{
     const d=Math.abs(b.x-cat.x);
     if(!b.fly&&d<(calm?14:42)&&cat.x>1240&&!calm){b.fly=1;b.vy=-120-Math.random()*40;b.vx=(b.x<cat.x?-1:1)*(40+Math.random()*30);blip(1800+Math.random()*600,.06,'sine',.04);unlock('scare')}
     if(b.fly===1){b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=40*dt;if(b.y<60){b.fly=2;b.t=4+Math.random()*3}}
     else if(b.fly===2){b.y=60+Math.sin(t*3+b.ph)*3;b.x+=Math.sin(t+b.ph)*dt*10;if((b.t-=dt)<0&&Math.abs(b.hx-cat.x)>50){b.fly=3}}
     else if(b.fly===3){b.x+=(b.hx-b.x)*dt*2;b.y+=(FLOOR-b.y)*dt*2.5;if(Math.abs(b.y-FLOOR)<1.5){b.y=FLOOR;b.fly=0}}
-    else{if(Math.random()<dt*.8)b.hop=.25;if(b.hop>0){b.hop-=dt;b.x+=Math.sin(b.ph)*dt*20}}
+    else{const lure=calm&&on('floor')&&cat.x>1180&&Math.abs(b.hx-cat.x)<180,side=b.hx<cat.x?-1:1,tx=lure?cat.x+side*(16+(bi%4)*10):b.hx+Math.sin(t*.4+b.ph)*10;
+      if(!(b.hop>0)&&Math.random()<dt*(lure?1.8:.8)){b.hop=.25;b.dir=Math.abs(tx-b.x)<2?0:Math.sign(tx-b.x)}
+      if(b.hop>0){b.hop-=dt;b.x+=(b.dir||0)*dt*(lure?34:20);if(b.dir&&Math.sign(tx-b.x)!==b.dir)b.x=tx}
+      b.x=Math.max(1215,Math.min(1488,b.x))}
     if(!b.fly&&d<60)near++;
   });
   if(calm&&on('floor')&&near>=3){birdCalm+=dt;if(birdCalm>3)unlock('birds')}else birdCalm=0;
