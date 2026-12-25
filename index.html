@@ -1392,7 +1392,7 @@ async function startChallenge(){
   for(const c of ['3','2','1']){endIn.className='';endIn.innerHTML=`<div class="ln on" style="font-size:clamp(48px,10vw,96px);color:var(--warm)">${c}</div>`;blip(660,.15,'square',.08);await wait(650)}
   endIn.innerHTML='<div class="ln on" style="font-size:clamp(40px,8vw,80px);color:var(--warm)">Los!</div>';blip(1320,.25,'square',.08);await wait(450);
   endEl.className='end';endIn.innerHTML='';running=true;
-  if(MODES[mode].hint)say(MODES[mode].hint);
+  if(MODES[mode].hint)MODES[mode].hint.split('|').forEach(h=>say(h));
 }
 function endChallenge(){
   running=false;Object.keys(K).forEach(k=>K[k]=false);purr(false);slowT=0;slowEnd();
@@ -1415,14 +1415,14 @@ const MODES={
   chaos:{n:'Chaos-Runde',sec:60,d:'60 Sekunden Chaos in Katrins Wohnung! Wer schafft das meiste Durcheinander? Danach ist die nächste Person dran.',r:'Snacki 50 · Umgeworfen 20 · Zerbrochen 30 · Kabel 40 · Lieblingsplatz 20 · jedes Achievement 30 · alle Snackis +100'},
   laser:{n:'Laserpunkt',sec:30,d:'30 Sekunden: Fang den roten Laserpunkt! Er wird immer schneller. Lauf hin, spring drauf oder tipp auf Pfote/Knabbern.',r:'Treffer 10 · schnell hintereinander +5',hint:'Fang den roten Punkt!'},
   rain:{n:'Snacki-Regen',sec:30,d:'30 Sekunden Snacki-Regen auf der Terrasse! Fang die Snackis mit dem Maul, aber Vorsicht vor Gurken.',r:'Snacki 10 · Gold-Snacki 30 · Gurke −15',hint:'Fang die Snackis, aber keine Gurken!'},
-  birds:{n:'Vögel beobachten',sec:30,d:'30 Sekunden auf der Terrasse: Setz dich hin und halt ganz still, dann kommen die Vögel näher. Wer zappelt, verscheucht sie.',r:'Still sitzen: Punkte pro Sekunde und Vogel, ganz nah dreifach · Pfotenstupser 40 (Pfote/Knabbern, wenn ein Vogel direkt vor dir steht) · Verscheucht −10',hint:'Hinsetzen und ganz still halten …'}
+  birds:{n:'Vögel beobachten',sec:30,d:'30 Sekunden auf der Terrasse: Schleich dich an die Vögel heran, solange sie picken. Zeigt ein Vogel ein ?, gleich schaut er hoch: Bei ! sofort erstarren! Direkt vor einem Vogel Pfote/Knabbern = Pfotenstupser.',r:'Anschleichen, bei ! erstarren, dann Pfote/Knabbern: Spatz 40 · Meise 50 · Rotkehlchen 60 · Goldammer 100 · Serie bis ×3 · Ertappt −10',hint:'Schleich dich an, solange die Vögel picken …|Bei ! sofort erstarren! Direkt davor: Pfote/Knabbern'}
 };
 let MG=null,boardMode='chaos';
 const FLOORP={x1:0,x2:W,y:FLOOR,n:'mg'};
 function initMG(type){
   LV=5;camX=0;parts=[];pops=[];bubble=null;
-  cat.x=type==='birds'?90:200;cat.y=FLOOR;cat.vx=0;cat.vy=0;cat.dir=1;cat.state='stand';cat.ground=true;cat.plat=FLOORP;cat.pawT=0;cat.frame=0;
-  MG={type,el:0,stun:0,objs:[],spawn:.5,last:-9,acc:0,shown:0,birds:[],bspawn:.3,moving:false,sitHint:0,
+  cat.x=200;cat.y=FLOOR;cat.vx=0;cat.vy=0;cat.dir=1;cat.state='stand';cat.ground=true;cat.plat=FLOORP;cat.pawT=0;cat.frame=0;
+  MG={type,el:0,stun:0,objs:[],spawn:.5,last:-9,acc:0,shown:0,combo:0,birds:[],bspawn:.2,moving:false,sitHint:0,
     snow:Array.from({length:28},()=>({x:Math.random()*W,y:Math.random()*H,s:8+Math.random()*14}))};
   if(type==='laser'){MG.dot={x:330,y:196,tx:330,ty:196,wait:.6,cd:0};}
 }
@@ -1462,38 +1462,61 @@ function updRain(dt){
   });
   M.objs=M.objs.filter(o=>o.fade==null||o.fade>0);
 }
-// --- Vögel beobachten
-function birdScare(){
-  let n=0;MG.birds.forEach(b=>{if(!b.flee&&Math.abs(b.x-cat.x)<160){b.flee=true;b.fly=false;b.vx=70+Math.random()*50;b.vy=-80-Math.random()*40;n++}});
-  if(n){mgGain(-10*n,'Verscheucht',cat.x+30,cat.y-34);bubble={txt:'Huch!',t:1};noise(.3,.12,2500)}
+// --- Vögel beobachten (Schleich-Modus)
+const BIRDT=[{n:'Spatz',p:40,c:['#8a6a4a','#c9a27a'],a:1,w:45},{n:'Meise',p:50,c:['#3a6ea8','#f2d43a'],a:1.2,w:30},{n:'Rotkehlchen',p:60,c:['#7a5a3a','#e0743a'],a:1.5,w:18},{n:'Goldammer',p:100,c:['#c99a1a','#ffe066'],a:2,w:7}];
+function birdKind(){let r=Math.random()*100;for(let i=0;i<BIRDT.length;i++){if((r-=BIRDT[i].w)<0)return i}return 0}
+function birdFlee(b){b.flee=true;b.fly=false;b.vx=(b.x>cat.x?1:-1)*(70+Math.random()*50);b.vy=-90-Math.random()*40}
+function birdScare(by){
+  let n=0;MG.birds.forEach(o=>{if(!o.flee&&!o.fly&&(by?(o===by||Math.abs(o.x-by.x)<40):Math.abs(o.x-cat.x)<170)){birdFlee(o);n++}});
+  if(n){mgGain(-10*n,'Verscheucht',cat.x+cat.dir*24,cat.y-34);if(MG.combo>1)mgPop(cat.x,cat.y-46,'Serie futsch');MG.combo=0;bubble={txt:by?'Ertappt!':'Huch!',t:1};noise(.3,.12,2500)}
 }
 function chirp(){const f=2400+Math.random()*900;blip(f,.05,'sine',.04);setTimeout(()=>blip(f*1.2,.05,'sine',.04),70)}
+function birdPeckT(b){return(1.6+Math.random()*2.2)/(BIRDT[b.k].a*(1+MG.el/30))}
 function updBirds(dt,mv){
-  const M=MG,still=cat.state==='sit'&&cat.ground;
-  if(mv&&!M.moving)birdScare();M.moving=!!mv;
+  const M=MG,max=M.el>12?4:3;
   M.bspawn-=dt;
-  if(M.bspawn<=0&&M.birds.filter(b=>!b.flee).length<3){M.bspawn=1+Math.random()*1.5;
-    M.birds.push({x:W+10,y:30+Math.random()*40,tx:240+Math.random()*130,fly:true,flee:false,hop:0,hopT:.8+Math.random(),k:Math.floor(Math.random()*3)})}
-  const landed=M.birds.filter(b=>!b.fly&&!b.flee).sort((a,b)=>a.x-b.x);
+  if(M.bspawn<=0&&M.birds.filter(b=>!b.flee).length<max){
+    M.bspawn=1.2+Math.random()*1;let tx,tries=0;
+    do{tx=62+Math.random()*(W-124);tries++}while(tries<25&&(Math.abs(tx-cat.x)<90||M.birds.some(o=>!o.flee&&Math.abs((o.fly?o.tx:o.x)-tx)<24)));
+    if(tries<25){const fromR=tx>W/2;M.birds.push({x:fromR?W+10:-10,y:25+Math.random()*40,tx,fly:true,flee:false,k:birdKind(),mode:'peck',mt:0,hop:0})}
+  }
+  const moved=!!mv||!cat.ground;
   M.birds.forEach(b=>{
     if(b.flee){b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy-=50*dt;return}
-    if(b.fly){const dx=b.tx-b.x,dy=FLOOR-b.y,dist=Math.hypot(dx,dy);if(dist<3){b.fly=false;b.y=FLOOR;b.x=b.tx;chirp()}else{const st=Math.min(dist,110*dt);b.x+=dx/dist*st;b.y+=dy/dist*st}return}
-    const minX=cat.x+24+landed.indexOf(b)*13;
-    if(b.hop>0){b.hop-=dt;const k=Math.min(1,1-b.hop/.18);b.x=b.hx+(b.hopTo-b.hx)*k}
-    else{b.hopT-=dt;if(b.hopT<=0){b.hopT=.35+Math.random()*.6;if(still&&b.x>minX+1){b.hx=b.x;b.hopTo=Math.max(minX,b.x-(10+Math.random()*12));b.hop=.18}else if(Math.random()<.3)chirp()}}
-    if(still){M.acc+=dt*(b.x-cat.x<45?6:2)}
+    if(b.fly){const dx=b.tx-b.x,dy=FLOOR-b.y,dist=Math.hypot(dx,dy);if(dist<3){b.fly=false;b.y=FLOOR;b.x=b.tx;b.mode='peck';b.mt=birdPeckT(b)*.7;chirp()}else{const st=Math.min(dist,120*dt);b.x+=dx/dist*st;b.y+=dy/dist*st}return}
+    b.mt-=dt;
+    if(b.mode==='peck'&&b.mt<=0){b.mode='warn';b.mt=Math.max(.28,.6-M.el*.011)}
+    else if(b.mode==='warn'&&b.mt<=0){b.mode='watch';b.mt=.9+Math.random()*.7;blip(1900,.04,'sine',.035)}
+    else if(b.mode==='watch'&&b.mt<=0){b.mode='peck';b.mt=birdPeckT(b)}
+    if(b.mode==='peck'&&!(b.hop>0)&&Math.random()<dt*.5){b.hop=.18;b.hd=Math.random()<.5?-1:1}
+    if(b.hop>0){b.hop-=dt;b.x=Math.max(50,Math.min(W-50,b.x+b.hd*dt*40))}
   });
-  M.birds=M.birds.filter(b=>b.y>-30&&b.x<W+40);
-  if(M.acc>=1){const n=Math.floor(M.acc);M.acc-=n;challenge.score+=n;M.shown+=n;hud();if(M.shown>=10){M.shown-=10;mgPop(cat.x,cat.y-30,'+10');blip(1175,.05,'triangle',.04)}}
-  if(!still&&landed.length){M.sitHint+=dt;if(M.sitHint>2.5){M.sitHint=-6;bubble={txt:'Hinsetzen …',t:1.4}}}
+  // erwischt: bewegt, während ein Vogel in der Nähe hinschaut
+  const watcher=M.birds.find(b=>!b.fly&&!b.flee&&b.mode==='watch'&&Math.abs(b.x-cat.x)<170);
+  if(moved&&watcher)birdScare(watcher);
+  // zu nah reingetapst
+  const bump=M.birds.find(b=>!b.fly&&!b.flee&&Math.abs(b.x-cat.x)<10);
+  if(bump&&moved)birdScare(bump);
+  // nah dran und still: kleine Beobachter-Punkte
+  if(!moved&&M.birds.some(b=>!b.fly&&!b.flee&&Math.abs(b.x-cat.x)<50)){M.acc+=dt*2}
+  if(M.acc>=1){const n=Math.floor(M.acc);M.acc-=n;challenge.score+=n;hud()}
+  M.birds=M.birds.filter(b=>b.y>-30&&b.x>-40&&b.x<W+40);
+}
+function birdBoop(){
+  const M=MG,front=M.birds.filter(b=>!b.fly&&!b.flee&&(b.x-cat.x)*cat.dir>4&&(b.x-cat.x)*cat.dir<32).sort((a,b)=>Math.abs(a.x-cat.x)-Math.abs(b.x-cat.x))[0];
+  cat.pawT=.25;
+  if(!front){const w=M.birds.find(b=>!b.fly&&!b.flee&&b.mode==='watch'&&Math.abs(b.x-cat.x)<170);if(w)birdScare(w);return}
+  if(front.mode==='watch'){birdScare(front);return}
+  M.combo=Math.min(3,(M.combo||0)+1);const T=BIRDT[front.k],pts=T.p*M.combo;
+  front.flee=true;front.vx=(front.x>cat.x?1:-1)*60;front.vy=-110;
+  mgGain(pts,(M.combo>1?`×${M.combo} `:'')+T.n,front.x,front.y-20);chirp();sparkle(front.x,front.y-6,front.k===3?'#ffe066':'#ffc46b');
+  if(front.k===3)[1318,1568,1976].forEach((f,i)=>setTimeout(()=>blip(f,.09,'square',.05),i*70));
 }
 function mgAction(k){
   const M=MG;if(!M)return;
   if(k==='paw'){
     if(M.type==='birds'){
-      const b=M.birds.find(b=>!b.fly&&!b.flee&&b.x-cat.x>0&&b.x-cat.x<36);
-      if(b&&cat.state==='sit'&&cat.dir===1){cat.pawT=.25;b.flee=true;b.vx=60;b.vy=-110;mgGain(40,'Pfotenstupser',b.x,b.y-18);chirp();sparkle(b.x,b.y-6,'#ffc46b');return}
-      standUp();cat.pawT=.25;birdScare();return}
+      standUp();birdBoop();return}
     standUp();cat.pawT=.25;
     if(M.type==='laser'){const d=M.dot;if(d.cd<=0&&Math.abs(d.x-(cat.x+cat.dir*14))<15&&d.y>cat.y-32&&d.y<cat.y+3)laserCatch()}
     return}
@@ -1504,7 +1527,7 @@ function updateMG(dt){
   let mv=(K.right?1:0)-(K.left?1:0);
   if(M.stun>0){M.stun-=dt;mv=0}
   if(cat.state==='sit'||cat.state==='lie'){if(mv)standUp();else mv=0}
-  if(cat.ground||mv)cat.vx=mv*SPEED*1.15;if(mv)cat.dir=mv;
+  if(cat.ground||mv)cat.vx=mv*SPEED*(M.type==='birds'?.6:1.15);if(mv)cat.dir=mv;
   if(K.sit&&cat.ground&&!mv&&cat.state==='stand')cat.state='sit';
   cat.vy+=GRAV*dt;cat.x+=cat.vx*dt;cat.y+=cat.vy*dt;cat.x=Math.max(12,Math.min(W-12,cat.x));
   if(cat.y>=FLOOR){cat.y=FLOOR;cat.vy=0;cat.ground=true;cat.plat=FLOORP}
@@ -1542,11 +1565,18 @@ function mgFish(x,y,gold){x=Math.round(x);y=Math.round(y);const c=gold?'#ffd84a'
   if(gold&&Math.sin(t*12+x)>.5){R(x+1,y-6,1,1,'#fff');R(x-6,y-4,1,1,'#fff')}}
 function mgCuke(x,y){x=Math.round(x);y=Math.round(y);R(x-7,y-2,14,5,'#3f8f3a');R(x-6,y-3,12,1,'#3f8f3a');R(x-6,y+3,12,1,'#3f8f3a');R(x-5,y-1,10,1,'#6ccf5a');R(x-4,y+1,1,1,'#a8e88a');R(x+1,y+1,1,1,'#a8e88a');R(x+4,y,1,1,'#a8e88a')}
 function mgBird(b){
-  const c=[['#8a6a4a','#c9a27a'],['#5a5a66','#d0574a'],['#7a5a3a','#e08a3a']][b.k],up=b.hop>0?Math.round(Math.sin(Math.min(1,1-b.hop/.18)*Math.PI)*4):0;
-  g.save();g.translate(Math.round(b.x),Math.round(b.y)-up);g.scale(b.flee?1.6:-1.6,1.6);
-  R(-3,-5,6,4,c[0]);R(-2,-3,4,2,c[1]);R(2,-7,3,3,c[0]);R(4,-6,1,1,'#222');R(5,-6,1,1,'#e8c070');
+  const T=BIRDT[b.k]||BIRDT[0],c=T.c,up=b.hop>0?Math.round(Math.sin(Math.min(1,1-b.hop/.18)*Math.PI)*3):0;
+  const face=b.flee?(b.vx>0?1:-1):(cat.x<b.x?-1:1),peck=!b.fly&&!b.flee&&b.mode==='peck'&&Math.sin(t*9+b.x)>.3;
+  g.save();g.translate(Math.round(b.x),Math.round(b.y)-up);g.scale(face*2,2);
+  R(-3,-5,6,4,c[0]);R(-2,-3,4,2,c[1]);
+  if(peck){R(2,-5,3,3,c[0]);R(4,-4,1,1,'#222');R(5,-3,1,1,'#e8c070')}else{R(2,-7,3,3,c[0]);R(4,-6,1,1,'#222');R(5,-6,1,1,'#e8c070')}
   if(b.fly||b.flee)R(-2,-7+(Math.sin(t*30)>0?-2:0),4,1,c[0]);else{R(-1,-1,1,1,'#c8a070');R(1,-1,1,1,'#c8a070')}
+  if(b.k===3&&Math.sin(t*10+b.x)>.6)R(-4,-9,1,1,'#fff');
   g.restore();
+  if(!b.fly&&!b.flee&&(b.mode==='warn'||b.mode==='watch')){
+    const txt=b.mode==='watch'?'!':'?',x=Math.round(b.x)-4,y=Math.round(b.y)-22;
+    g.font='bold 16px "Pixelify Sans"';g.lineWidth=3;g.strokeStyle='#2b1f45';g.strokeText(txt,x,y);g.fillStyle=b.mode==='watch'?'#ff6a5a':'#ffd84a';g.fillText(txt,x,y);
+  }
 }
 function drawMG(){
   const M=MG;
